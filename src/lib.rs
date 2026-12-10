@@ -414,7 +414,8 @@ impl Config {
         std::fs::create_dir_all(&build_dir).unwrap();
         std::fs::create_dir_all(&install_dir).unwrap();
 
-        let is_configured = || Command::new("meson")
+        let meson = env::var("MESON").unwrap_or_else(|_| "meson".to_owned());
+        let is_configured = || Command::new(&meson)
             .arg("introspect")
             .arg("--projectinfo")
             .arg(&build_dir)
@@ -423,7 +424,7 @@ impl Config {
 
         // Setup
         if self.always_configure || !is_configured() {
-            let mut command = Command::new("meson");
+            let mut command = Command::new(&meson);
             command.arg("setup");
 
             for (key, value) in self.env.iter() {
@@ -571,7 +572,7 @@ impl Config {
 
         // Compile
         {
-            let mut command = Command::new("meson");
+            let mut command = Command::new(&meson);
             command.arg("compile");
 
             for arg in self.compile_args.iter() {
@@ -587,7 +588,7 @@ impl Config {
 
         // Install
         if self.install {
-            let mut command = Command::new("meson");
+            let mut command = Command::new(&meson);
             command.arg("install");
 
             if !self.install_tags.is_empty() {
