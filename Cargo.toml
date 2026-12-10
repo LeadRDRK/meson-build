@@ -1,0 +1,12 @@
+[package]
+name = "meson-build"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cc = "1.12"
+rustc-cfg = "0.5"
+
+[workspace]
+resolver = "3"
+members = ["example"]
