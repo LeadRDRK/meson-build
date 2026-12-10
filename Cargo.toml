@@ -2,6 +2,12 @@
 name = "meson-build"
 version = "0.1.0"
 edition = "2024"
+description = "A build dependency for running the Meson build tool to compile a native library."
+authors = ["LeadRDRK"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LeadRDRK/meson-build"
+keywords = ["meson", "build-dependencies"]
+categories = ["development-tools::build-utils"]
 
 [dependencies]
 cc = "1.12"
