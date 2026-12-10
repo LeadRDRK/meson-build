@@ -383,7 +383,7 @@ impl Config {
 
     /// Add a program to the machine file's `[binaries]` section.
     pub fn program(&mut self, program: impl AsRef<str>, path: impl AsRef<str>) -> &mut Config {
-        let entry = format!("{} = '{}'", program.as_ref(), Self::escape_string(path));
+        let entry = format!("{} = '{}'", program.as_ref(), escape_string(path));
         self.binaries.push(entry);
         self
     }
@@ -395,7 +395,7 @@ impl Config {
         program: impl AsRef<str>,
         array: impl IntoIterator<Item = impl AsRef<str>>
     ) -> &mut Config {
-        let entry = format!("{} = {}", program.as_ref(), Self::string_array(array));
+        let entry = format!("{} = {}", program.as_ref(), string_array(array));
         self.binaries.push(entry);
         self
     }
@@ -470,7 +470,7 @@ impl Config {
                 let cfg = rustc_cfg::Cfg::of(&target).unwrap();
 
                 fn string_option(mut w: impl Write, option: &str, value: impl AsRef<str>) {
-                    writeln!(w, "{} = '{}'", option, Config::escape_string(value)).unwrap();
+                    writeln!(w, "{} = '{}'", option, escape_string(value)).unwrap();
                 }
 
                 writeln!(machine_file, "[binaries]").unwrap();
@@ -493,10 +493,10 @@ impl Config {
                 else {
                     let is_ohos = cfg.target_env == "ohos";
                     // rust thinks harmony is linux, meson thinks it's android
-                    let system = if is_ohos { "android" } else { Self::meson_system(&cfg.target_os) };
-                    let subsystem = if is_ohos { "ohos" } else { Self::meson_subsystem(&cfg.target_os) };
-                    let kernel = Self::meson_kernel(&cfg.target_os);
-                    let cpu_family = Self::meson_cpu_family(&cfg.target_arch);
+                    let system = if is_ohos { "android" } else { meson_system(&cfg.target_os) };
+                    let subsystem = if is_ohos { "ohos" } else { meson_subsystem(&cfg.target_os) };
+                    let kernel = meson_kernel(&cfg.target_os);
+                    let cpu_family = meson_cpu_family(&cfg.target_arch);
 
                     writeln!(machine_file, "\n[host_machine]").unwrap();
                     string_option(&mut machine_file, "system", system);
@@ -513,7 +513,7 @@ impl Config {
             }
 
             fn lang_args(compiler: &cc::Tool, args_option: Option<Vec<OsString>>) -> String {
-                Config::string_array(compiler
+                string_array(compiler
                     .args()
                     .into_iter()
                     .chain(args_option.iter().flatten())
@@ -530,7 +530,7 @@ impl Config {
                 .arg(format!("-Dcpp_args={cpp_args}"));
 
             for (option, lang_args) in lang_args_options.iter() {
-                let args_array = Self::string_array(lang_args
+                let args_array = string_array(lang_args
                     .into_iter()
                     .map(|arg| arg.to_string_lossy())
                 );
@@ -607,75 +607,6 @@ impl Config {
         install_dir
     }
 
-    fn escape_string(s: impl AsRef<str>) -> String {
-        s.as_ref()
-            .chars()
-            .map(|c| String::from(match c {
-                '\\' => "\\\\",
-                '\'' => "\\'",
-                '\n' => "\\n",
-                '\r' => "\\r",
-                _ => return String::from(c)
-            }))
-            .collect()
-    }
-
-    fn string_array(strings: impl IntoIterator<Item = impl AsRef<str>>) -> String {
-        let mut array = "[".to_owned();
-        for s in strings {
-            if array.len() != 1 {
-                array += ", ";
-            }
-            array += &format!("'{}'", Self::escape_string(s));
-        }
-        array += "]";
-        array
-    }
-
-    fn meson_system(rust_os: &str) -> &str {
-        match rust_os {
-            "android" | "cygwin" | "dragonfly" | "emscripten" | "freebsd" | "haiku" | "linux"
-                | "netbsd" | "openbsd" | "windows" | "fuchsia" | "aix" | "qnx" => rust_os,
-            "ios" | "macos" | "visionos" | "tvos" | "watchos" => "darwin",
-            "hurd" => "gnu",
-            "illumos" | "solaris" => "sunos",
-            _ => panic!("target os cannot be mapped to a meson system name: {rust_os}")
-        }
-    }
-
-    fn meson_subsystem(rust_os: &str) -> &str {
-        match rust_os {
-            "ios" | "macos" | "visionos" | "tvos" | "watchos" => rust_os,
-            _ => Self::meson_system(rust_os)
-        }
-    }
-
-    fn meson_kernel(rust_os: &str) -> &str {
-        match rust_os {
-            "dragonfly" | "freebsd" | "netbsd" | "openbsd" | "linux" | "haiku" | "fuchsia"
-                | "aix" | "illumos" | "solaris" => rust_os,
-            "android" => "linux",
-            "ios" | "macos" | "visionos" | "tvos" | "watchos" => "xnu",
-            "hurd" => "gnu",
-            "windows" | "cygwin" => "nt",
-            "qnx" => "neutrino",
-            _ => "none"
-        }
-    }
-
-    fn meson_cpu_family(rust_arch: &str) -> &str {
-        match rust_arch {
-            "aarch64" | "arm" | "avr" | "csky" | "loongarch64" | "m68k" | "mips" | "mips64" | "msp430"
-                | "riscv32" | "riscv64" | "s390x" | "sparc" | "sparc64" | "wasm32" | "wasm64"
-                | "x86" | "x86_64" => rust_arch,
-            "mips32r6" => "mips",
-            "mips64r6" => "mips64",
-            "powerpc" => "ppc",
-            "powerpc64" => "ppc64",
-            _ => panic!("target arch cannot be mapped to a meson cpu family: {rust_arch}")
-        }
-    }
-
     /// Whether debug symbols are enabled. If not explicitly set, this will be inferred from
     /// Rust’s compilation profile.
     /// 
@@ -733,6 +664,75 @@ impl Config {
     /// Return explicitly set host triple or fetch it from `$HOST`.
     pub fn get_host(&self) -> String {
         self.host.clone().unwrap_or_else(|| env::var("HOST").unwrap())
+    }
+}
+
+fn escape_string(s: impl AsRef<str>) -> String {
+    s.as_ref()
+        .chars()
+        .map(|c| String::from(match c {
+            '\\' => "\\\\",
+            '\'' => "\\'",
+            '\n' => "\\n",
+            '\r' => "\\r",
+            _ => return String::from(c)
+        }))
+        .collect()
+}
+
+fn string_array(strings: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+    let mut array = "[".to_owned();
+    for s in strings {
+        if array.len() != 1 {
+            array += ", ";
+        }
+        array += &format!("'{}'", escape_string(s));
+    }
+    array += "]";
+    array
+}
+
+fn meson_system(rust_os: &str) -> &str {
+    match rust_os {
+        "android" | "cygwin" | "dragonfly" | "emscripten" | "freebsd" | "haiku" | "linux"
+            | "netbsd" | "openbsd" | "windows" | "fuchsia" | "aix" | "qnx" => rust_os,
+        "ios" | "macos" | "visionos" | "tvos" | "watchos" => "darwin",
+        "hurd" => "gnu",
+        "illumos" | "solaris" => "sunos",
+        _ => panic!("target os cannot be mapped to a meson system name: {rust_os}")
+    }
+}
+
+fn meson_subsystem(rust_os: &str) -> &str {
+    match rust_os {
+        "ios" | "macos" | "visionos" | "tvos" | "watchos" => rust_os,
+        _ => meson_system(rust_os)
+    }
+}
+
+fn meson_kernel(rust_os: &str) -> &str {
+    match rust_os {
+        "dragonfly" | "freebsd" | "netbsd" | "openbsd" | "linux" | "haiku" | "fuchsia"
+            | "aix" | "illumos" | "solaris" => rust_os,
+        "android" => "linux",
+        "ios" | "macos" | "visionos" | "tvos" | "watchos" => "xnu",
+        "hurd" => "gnu",
+        "windows" | "cygwin" => "nt",
+        "qnx" => "neutrino",
+        _ => "none"
+    }
+}
+
+fn meson_cpu_family(rust_arch: &str) -> &str {
+    match rust_arch {
+        "aarch64" | "arm" | "avr" | "csky" | "loongarch64" | "m68k" | "mips" | "mips64" | "msp430"
+            | "riscv32" | "riscv64" | "s390x" | "sparc" | "sparc64" | "wasm32" | "wasm64"
+            | "x86" | "x86_64" => rust_arch,
+        "mips32r6" => "mips",
+        "mips64r6" => "mips64",
+        "powerpc" => "ppc",
+        "powerpc64" => "ppc64",
+        _ => panic!("target arch cannot be mapped to a meson cpu family: {rust_arch}")
     }
 }
 
