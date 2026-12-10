@@ -1,5 +1,6 @@
 use std::{collections::HashMap, env, ffi::OsString, fs::File, io::{BufWriter, Write}, path::{Path, PathBuf}, process::Command};
 
+/// Programming languages supported by Meson.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Language {
@@ -21,6 +22,7 @@ pub enum Language {
 }
 
 impl Language {
+    /// Args option name: `<lang>_args`
     pub fn args_option(&self) -> &'static str {
         match self {
             Language::C => "c_args",
@@ -41,6 +43,7 @@ impl Language {
         }
     }
 
+    /// Link args option name: `<lang>_link_args`
     pub fn link_args_option(&self) -> Option<&'static str> {
         Some(match self {
             Language::C => "c_link_args",
@@ -113,6 +116,7 @@ macro_rules! lang_aliases {
     };
 }
 
+/// Builder style configuration for a pending Meson build.
 #[derive(Debug, Clone)]
 pub struct Config {
     path: PathBuf,
@@ -139,6 +143,7 @@ pub struct Config {
 }
 
 impl Config {
+    /// Creates a new blank set of configuration to build the project at the specified path.
     pub fn new(path: impl AsRef<Path>) -> Self {
         Config {
             path: std::env::current_dir().unwrap().join(path),
@@ -165,6 +170,9 @@ impl Config {
         }
     }
 
+    /// Add a custom flag to pass down to the language's compiler.
+    /// 
+    /// The language can also be passed as a string: `lang_arg("c", "-Wall")`
     pub fn lang_arg(&mut self, language: impl Into<Language>, arg: impl Into<OsString>) -> &mut Config {
         self.lang_args_options
             .entry(language.into().args_option())
@@ -173,6 +181,9 @@ impl Config {
         self
     }
 
+    /// Add custom flags to pass down to the language's compiler.
+    /// 
+    /// The language can also be passed as a string: `lang_args("c", ["-Wall"])`
     pub fn lang_args<L, P, I>(&mut self, language: L, args: I) -> &mut Config
     where
         L: Into<Language>,
@@ -186,6 +197,9 @@ impl Config {
         self
     }
 
+    /// Add a custom flag to pass down to the language's linker.
+    /// 
+    /// The language can also be passed as a string: `lang_link_arg("c", "-lpng")`
     pub fn lang_link_arg(&mut self, language: impl Into<Language>, arg: impl Into<OsString>) -> &mut Config {
         self.lang_args_options
             .entry(language.into().link_args_option().expect("language does not support link args"))
@@ -194,6 +208,9 @@ impl Config {
         self
     }
 
+    /// Add custom flags to pass down to the language's linker.
+    /// 
+    /// The language can also be passed as a string: `lang_link_args("c", ["-lpng"])`
     pub fn lang_link_args<L, P, I>(&mut self, language: L, args: I) -> &mut Config
     where
         L: Into<Language>,
@@ -210,12 +227,15 @@ impl Config {
     lang_aliases!(C, "C", c_arg, c_args, c_link_arg, c_link_args);
     lang_aliases!(Cpp, "C++", cpp_arg, cpp_args, cpp_link_arg, cpp_link_args);
 
-    /// Add a custom option to the setup arguments
+    /// Add a new `-D` flag to pass to Meson during the setup step.
     pub fn option(&mut self, option: impl AsRef<str>, value: impl AsRef<str>) -> &mut Config {
         self.setup_args.push(format!("-D{}={}", option.as_ref(), value.as_ref()).into());
         self
     }
 
+    /// Run `meson install` as the final step, otherwise finish after compiling.
+    /// 
+    /// Enabled by default.
     pub fn install(&mut self, install: bool) -> &mut Config {
         self.install = install;
         self
@@ -227,31 +247,40 @@ impl Config {
         self
     }
 
+    /// Force Meson to always reconfigure before compiling.
+    /// 
+    /// This is enabled by default. In some cases, when you have a big project,
+    /// you can disable subsequents runs of Meson to make `cargo build` faster.
     pub fn always_configure(&mut self, always_configure: bool) -> &mut Config {
         self.always_configure = always_configure;
         self
     }
 
+    /// Add a custom flag to pass to Meson during the setup step.
     pub fn setup_arg(&mut self, arg: impl Into<OsString>) -> &mut Config {
         self.setup_args.push(arg.into());
         self
     }
 
+    /// Add a custom flag to pass to Meson during the compile step.
     pub fn compile_arg(&mut self, arg: impl Into<OsString>) -> &mut Config {
         self.compile_args.push(arg.into());
         self
     }
 
+    /// Add custom flags to pass to Meson during the setup step.
     pub fn setup_args(&mut self, args: impl IntoIterator<Item = impl Into<OsString>>) -> &mut Config {
         self.setup_args.extend(args.into_iter().map(Into::into));
         self
     }
 
+    /// Add custom flags to pass to Meson during the compile step.
     pub fn compile_args(&mut self, args: impl IntoIterator<Item = impl Into<OsString>>) -> &mut Config {
         self.compile_args.extend(args.into_iter().map(Into::into));
         self
     }
 
+    /// Configure an environment variable for the `meson` process in the setup step.
     pub fn env(&mut self, key: impl Into<OsString>, value: impl Into<OsString>) -> &mut Config {
         self.env.push((key.into(), value.into()));
         self
@@ -269,7 +298,8 @@ impl Config {
         self
     }
 
-    /// The `cpu` value in the cross file's `[host_machine]` section.
+    /// The `cpu` value in the cross file's `[host_machine]` section, which is only present when
+    /// cross compiling.
     /// 
     /// Meson itself does not read this value, however the build script might make use of it.
     /// By default, this is set to the same value as `cpu_family`.
@@ -319,35 +349,46 @@ impl Config {
         self
     }
 
+    /// Enable debug symbols.
     pub fn debug(&mut self, debug: bool) -> &mut Config {
         self.debug = Some(debug);
         self
     }
 
+    /// Optimization level.
+    /// 
     /// This value should be one of `0`, `g`, `1`, `2`, `3` or `s`
     pub fn optimization(&mut self, optimization: impl Into<String>) -> &mut Config {
         self.optimization = Some(optimization.into());
         self
     }
 
+    /// Set the target triple for this compilation.
+    ///
+    /// This is automatically scraped from `$TARGET` which is set for Cargo
+    /// build scripts so it's not necessary to call this from a build script.
     pub fn target(&mut self, target: impl Into<String>) -> &mut Config {
         self.target = Some(target.into());
         self
     }
 
+    /// Set the host triple for this compilation.
+    ///
+    /// This is automatically scraped from `$HOST` which is set for Cargo
+    /// build scripts so it's not necessary to call this from a build script.
     pub fn host(&mut self, host: impl Into<String>) -> &mut Config {
         self.host = Some(host.into());
         self
     }
 
-    /// Add a program to the machine file's binaries section.
+    /// Add a program to the machine file's `[binaries]` section.
     pub fn program(&mut self, program: impl AsRef<str>, path: impl AsRef<str>) -> &mut Config {
         let entry = format!("{} = '{}'", program.as_ref(), Self::escape_string(path));
         self.binaries.push(entry);
         self
     }
 
-    /// Add a program to the machine file's binaries section as an array of strings
+    /// Add a program to the machine file's `[binaries]` section as an array of strings
     /// containing the program path and arguments: `['program_path', 'arg1', 'arg2', ...]`
     pub fn program_args(
         &mut self,
@@ -359,6 +400,11 @@ impl Config {
         self
     }
 
+    /// Run this configuration, compiling the library with all the configured options.
+    ///
+    /// This will run both the build system generator command as well as the command
+    /// to build the library, then install it (if `install` is enabled).
+    /// Returns the install directory (by default this is the `$OUT_DIR`).
     pub fn compile(&self) -> PathBuf {
         let out_dir = self.out_dir.clone().unwrap_or_else(|| PathBuf::from(env::var("OUT_DIR").unwrap()));
         let build_dir = out_dir.join(self.build_dir.as_deref().unwrap_or_else(|| Path::new("build")));
@@ -630,6 +676,11 @@ impl Config {
         }
     }
 
+    /// Whether debug symbols are enabled. If not explicitly set, this will be inferred from
+    /// Rust’s compilation profile.
+    /// 
+    /// - if `PROFILE=debug` then enable debug symbols
+    /// - otherwise disable debug symbols
     pub fn get_debug(&self) -> bool {
         if let Some(debug) = self.debug {
             debug
@@ -649,6 +700,7 @@ impl Config {
         }
     }
 
+    /// Return explicitly set optimization level or infer it from `$OPT_LEVEL`.
     pub fn get_optimization(&self) -> &str {
         if let Some(optimization) = self.optimization.as_deref() {
             optimization
@@ -673,10 +725,12 @@ impl Config {
         }
     }
 
+    /// Return explicitly set target triple or fetch it from `$TARGET`.
     pub fn get_target(&self) -> String {
         self.target.clone().unwrap_or_else(|| env::var("TARGET").unwrap())
     }
 
+    /// Return explicitly set host triple or fetch it from `$HOST`.
     pub fn get_host(&self) -> String {
         self.host.clone().unwrap_or_else(|| env::var("HOST").unwrap())
     }
