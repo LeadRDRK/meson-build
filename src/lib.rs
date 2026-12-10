@@ -1,3 +1,5 @@
+#![doc = include_str!("../README.md")]
+
 use std::{collections::HashMap, env, ffi::OsString, fs::File, io::{BufWriter, Write}, path::{Path, PathBuf}, process::Command};
 
 /// Programming languages supported by Meson.
