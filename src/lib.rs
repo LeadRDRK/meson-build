@@ -352,14 +352,16 @@ impl Config {
     }
 
     /// Enable debug symbols.
+    /// 
+    /// This is inferred from `$PROFILE` by default.
     pub fn debug(&mut self, debug: bool) -> &mut Config {
         self.debug = Some(debug);
         self
     }
 
-    /// Optimization level.
+    /// Optimization level. Should be one of `0`, `g`, `1`, `2`, `3` or `s`.
     /// 
-    /// This value should be one of `0`, `g`, `1`, `2`, `3` or `s`
+    /// This is inferred from `$OPT_LEVEL` by default.
     pub fn optimization(&mut self, optimization: impl Into<String>) -> &mut Config {
         self.optimization = Some(optimization.into());
         self
