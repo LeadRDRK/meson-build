@@ -304,7 +304,7 @@ impl Config {
     /// cross compiling.
     /// 
     /// Meson itself does not read this value, however the build script might make use of it.
-    /// By default, this is set to the same value as `cpu_family`.
+    /// By default, this is set to the first part of the target triple.
     pub fn cpu(&mut self, cpu: impl Into<String>) -> &mut Config {
         self.cpu = Some(cpu.into());
         self
@@ -500,13 +500,18 @@ impl Config {
                     let subsystem = if is_ohos { "ohos" } else { meson_subsystem(&cfg.target_os) };
                     let kernel = meson_kernel(&cfg.target_os);
                     let cpu_family = meson_cpu_family(&cfg.target_arch);
+                    let cpu = self.cpu
+                        .as_deref()
+                        .unwrap_or_else(||
+                            &target[..target.find('-').expect("invalid target triple")]
+                        );
 
                     writeln!(machine_file, "\n[host_machine]").unwrap();
                     string_option(&mut machine_file, "system", system);
                     string_option(&mut machine_file, "subsystem", subsystem);
                     string_option(&mut machine_file, "kernel", kernel);
                     string_option(&mut machine_file, "cpu_family", cpu_family);
-                    string_option(&mut machine_file, "cpu", self.cpu.as_deref().unwrap_or(cpu_family));
+                    string_option(&mut machine_file, "cpu", cpu);
                     string_option(&mut machine_file, "endian", &cfg.target_endian);
 
                     command
